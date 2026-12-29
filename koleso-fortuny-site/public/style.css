@@ -1,0 +1,42 @@
+@font-face{font-family:Overused;src:url('/overused.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--ink:#0d0d0d;--blue:#0142e8;--green:#00c06d;--orange:#ff5100;--pale:#afd3ff;--white:#f7f8fb}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--ink);color:var(--white);font-family:Overused,Arial,sans-serif}
+body{min-height:100vh;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.topbar{position:absolute;left:5.6vw;right:5.6vw;top:34px;height:62px;display:flex;align-items:center;justify-content:space-between;z-index:10}
+.brand{display:flex;align-items:center}
+.brand-logo{width:158px;height:auto;display:block}
+.admin-link{font-size:13px;color:#c7c9d1;display:flex;gap:14px;align-items:center}.admin-link span{font-size:17px;color:#fff}
+.landing{min-height:100vh;max-width:1600px;margin:auto;position:relative;overflow:hidden;display:grid;grid-template-columns:42% 58%;align-items:center;padding:132px 5.6vw 90px;background:radial-gradient(ellipse 60% 54% at 74% 78%,rgba(1,66,232,.25),transparent 72%),#0d0d0d}
+.intro{position:relative;z-index:2;padding-bottom:16px}
+.eyebrow{font-size:11px;letter-spacing:.17em;color:#8c909c;display:flex;align-items:center;gap:10px}
+.eyebrow-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 14px rgba(0,192,109,.75)}
+h1{font-size:clamp(76px,10.2vw,148px);letter-spacing:-.075em;line-height:.76;margin:30px 0 25px;font-weight:700}
+h1 em{font-style:normal;color:var(--blue);text-shadow:0 0 40px rgba(1,66,232,.3)}
+.subtitle{font-size:18px;color:#c3c5cd;line-height:1.4;max-width:380px;margin:0}
+.intro-meta{display:flex;align-items:center;gap:12px;color:#727681;font-size:11px;letter-spacing:.1em;margin-top:55px;text-transform:uppercase}
+.meta-line{width:33px;height:2px;background:var(--orange)}
+.game-area{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;margin-top:10px}
+.wheel-wrap{width:min(40vw,510px);height:min(40vw,510px);min-width:360px;min-height:360px;position:relative;display:grid;place-items:center}
+.wheel-halo{position:absolute;width:112%;height:112%;border-radius:50%;background:radial-gradient(circle,transparent 53%,rgba(1,66,232,.18) 65%,transparent 73%);filter:blur(10px)}
+.wheel{position:relative;width:92%;height:92%;border-radius:50%;border:7px solid #242731;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 24px 80px #000a;overflow:hidden;transition:transform 5s cubic-bezier(.1,.68,.12,1);background:#222}
+.wheel:after{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from -1deg,transparent 0deg 59deg,rgba(13,13,13,.76) 59deg 60deg);pointer-events:none}
+.segment-label{position:absolute;left:50%;top:50%;width:42%;height:18%;display:flex;align-items:center;justify-content:center;transform-origin:0 50%;font-weight:700;font-size:clamp(11px,1.2vw,15px);line-height:1.05;text-align:center;letter-spacing:-.025em;padding:0 9px;color:#fff;text-shadow:0 1px 6px #0008}
+.wheel-center{position:absolute;z-index:3;width:92px;height:92px;border-radius:50%;background:#0d0d0d;border:3px solid #f5f6f8;box-shadow:0 0 0 7px #0d0d0d,0 7px 20px #0008;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-weight:800;font-size:11px;letter-spacing:.12em}
+.center-mark{width:34px;height:34px;object-fit:contain}
+.wheel-pointer{z-index:4;position:absolute;top:-9px;left:50%;transform:translateX(-50%);width:38px;height:51px;clip-path:polygon(50% 100%,0 0,100% 0);background:var(--orange);filter:drop-shadow(0 3px 5px #0008)}
+.wheel-orbit{position:absolute;border:1px solid rgba(255,255,255,.12);border-radius:50%;pointer-events:none}.orbit-one{inset:-4%}.orbit-two{inset:-10%;border-style:dashed;opacity:.45}
+.play-row{width:min(40vw,510px);min-width:360px;display:flex;align-items:center;justify-content:space-between;margin-top:28px}
+.spin-button{height:56px;min-width:240px;background:var(--blue);color:#fff;border:0;padding:0 18px 0 24px;font:700 15px Overused,Arial,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:30px;cursor:pointer;transition:background .2s,transform .2s}
+.spin-button:hover{background:#1257ff;transform:translateY(-2px)}.spin-button:disabled{opacity:.6;cursor:wait;transform:none}.button-arrow{font-size:21px}
+.plays-note{font-size:11px;color:#858996}
+.bottom-note{position:absolute;bottom:27px;left:5.6vw;right:5.6vw;display:flex;justify-content:space-between;border-top:1px solid #ffffff20;padding-top:14px;font-size:9px;letter-spacing:.16em;color:#777b87}
+.result-dialog{width:min(420px,calc(100vw - 34px));border:1px solid #ffffff2b;background:#11131a;color:white;text-align:center;padding:44px 35px 32px;box-shadow:0 25px 90px #000a}
+.result-dialog::backdrop{background:#000b;backdrop-filter:blur(5px)}
+.close-dialog{position:absolute;right:16px;top:12px;border:0;background:transparent;color:white;font-size:26px;cursor:pointer}
+.result-mark{width:52px;height:52px;object-fit:contain}.result-overline{font-size:10px;letter-spacing:.2em;color:#8b91a0}.result-dialog h2{font-size:32px;line-height:1.05;margin:10px 0}.result-dialog #result-text{color:#bfc2ca}
+.result-again{border:1px solid #ffffff65;background:transparent;color:#fff;padding:12px 20px;margin-top:8px;font:600 14px Overused,Arial,sans-serif;cursor:pointer}
+.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,20px);background:#191c24;border:1px solid #ffffff28;padding:12px 18px;color:#fff;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:20}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:800px){.topbar{top:20px}.landing{min-height:100svh;grid-template-columns:1fr;padding:125px 24px 75px;align-content:start}.intro{padding:0}.eyebrow{font-size:9px}h1{font-size:clamp(72px,18vw,120px);margin:23px 0 18px}.subtitle{font-size:15px}.intro-meta{display:none}.game-area{margin-top:38px}.wheel-wrap{width:min(78vw,430px);height:min(78vw,430px);min-width:0;min-height:0}.play-row{width:min(78vw,430px);min-width:0}.spin-button{min-width:0;flex:1}.plays-note{display:none}.bottom-note{left:24px;right:24px;font-size:8px}.wheel-center{width:72px;height:72px}.center-mark{width:27px;height:27px}}
+@media(max-width:420px){.brand-logo{width:137px}.admin-link{font-size:11px}.landing{padding-top:112px}.wheel-wrap{width:82vw;height:82vw}.play-row{width:82vw}.segment-label{font-size:10px}}

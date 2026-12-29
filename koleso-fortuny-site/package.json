@@ -1,0 +1,12 @@
+{
+  "name": "koleso-fortuny",
+  "version": "1.0.0",
+  "private": false,
+  "description": "Колесо Фортуны: публичная игра, панель администратора и SQLite",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": { "node": ">=22" }
+}

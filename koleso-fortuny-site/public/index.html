@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d0d0d">
+  <title>Колесо Фортуны</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Алабуга Политех">
+      <img class="brand-logo" src="/brand-logo.png" alt="alabuga POLYTECH · алабуга ПОЛИТЕХ">
+    </a>
+    <a class="admin-link" href="/admin">Админ-панель <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="landing">
+    <section class="intro">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> ИГРА · УДАЧА · ВОЗМОЖНОСТЬ</div>
+      <h1 id="title">Колесо<br><em>Фортуны</em></h1>
+      <p id="subtitle" class="subtitle">Испытай удачу. Один поворот — один шанс!</p>
+      <div class="intro-meta"><span class="meta-line"></span><span>Твой ход</span></div>
+    </section>
+    <section class="game-area" aria-label="Игра Колесо Фортуны">
+      <div class="wheel-wrap">
+        <div class="wheel-halo"></div>
+        <div class="wheel-pointer" aria-hidden="true"></div>
+        <div id="wheel" class="wheel" role="img" aria-label="Колесо с призами"></div>
+        <div class="wheel-center"><img class="center-mark" src="/brand-mark.png" alt=""><span>КРУТИ</span></div>
+        <div class="wheel-orbit orbit-one"></div><div class="wheel-orbit orbit-two"></div>
+      </div>
+      <div class="play-row">
+        <button id="spin" class="spin-button"><span id="button-label">Крутить колесо</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+        <span class="plays-note">Удача любит смелых</span>
+      </div>
+    </section>
+    <div class="bottom-note"><span>01 / ИГРА</span><span>КОЛЕСО ФОРТУНЫ</span><span>АЛАБУГА ПОЛИТЕХ</span></div>
+  </main>
+  <dialog id="result" class="result-dialog">
+    <button class="close-dialog" aria-label="Закрыть">×</button>
+    <img class="result-mark" src="/brand-mark.png" alt=""><p class="result-overline">ТВОЙ РЕЗУЛЬТАТ</p><h2 id="result-title"></h2>
+    <p id="result-text">Спасибо за участие!</p><button id="again" class="result-again">Ещё раз</button>
+  </dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
