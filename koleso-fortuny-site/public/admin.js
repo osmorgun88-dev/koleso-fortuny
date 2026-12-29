@@ -3,7 +3,7 @@ const adminView=document.querySelector('#admin-view');
 const logoutButton=document.querySelector('#logout');
 const toast=document.querySelector('#toast');
 let toastTimer;
-let currentPrizes=[];
+
 const api=async(url,options={})=>{
   const response=await fetch(url,{headers:{'content-type':'application/json',...(options.headers||{})},...options});
   const data=await response.json().catch(()=>({}));
@@ -13,58 +13,137 @@ const api=async(url,options={})=>{
 const notify=message=>{toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),2500)};
 function showLogin(){loginView.classList.remove('hidden');adminView.classList.add('hidden');logoutButton.classList.add('hidden')}
 function showAdmin(){loginView.classList.add('hidden');adminView.classList.remove('hidden');logoutButton.classList.remove('hidden')}
-function fillSettings(settings){const form=document.querySelector('#settings-form');for(const key of ['title','subtitle','button_label'])form.elements[key].value=settings[key]||''}
-function makeInput(labelText,type,value,name,attrs={}){
-  const label=document.createElement('label');label.textContent=labelText;
-  const input=document.createElement('input');input.name=name;input.type=type;input.value=value;
-  for(const [k,v] of Object.entries(attrs))input.setAttribute(k,v);
-  label.append(input);return {label,input};
-}
-function renderPrizes(prizes){
-  currentPrizes=prizes;const list=document.querySelector('#prize-list');list.replaceChildren();
-  document.querySelector('#prize-count').textContent=`${prizes.length} секторов`;
-  prizes.forEach(prize=>{
-    const row=document.createElement('div');row.className='prize-row';row.dataset.id=prize.id;
-    const swatch=document.createElement('span');swatch.className='prize-swatch';swatch.style.background=prize.color;row.append(swatch);
-    const fields=document.createElement('div');fields.className='prize-fields';
-    const n=makeInput('Название','text',prize.name,'name',{maxlength:'80',required:'required'});
-    const w=makeInput('Вес','number',prize.weight,'weight',{min:'0',max:'100000',step:'1',required:'required'});
-    const c=makeInput('Цвет','color',prize.color,'color');
-    fields.append(n.label,w.label,c.label);row.append(fields);
-    const toggleLabel=document.createElement('label');toggleLabel.className='prize-toggle';
-    const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=prize.enabled;
-    toggleLabel.append(enabled,document.createTextNode('На колесе'));row.append(toggleLabel);
-    const save=document.createElement('button');save.className='save-prize';save.type='button';save.textContent='Сохранить';
-    save.addEventListener('click',async()=>{
-      try{await api(`/api/admin/prizes/${prize.id}`,{method:'PUT',body:JSON.stringify({name:n.input.value,color:c.input.value,weight:Number(w.input.value),enabled:enabled.checked,sort_order:prize.sort_order})});await refresh();notify('Приз сохранён');}
-      catch(e){notify(e.message);}
-    });
-    const del=document.createElement('button');del.className='delete-prize';del.type='button';del.textContent='Удалить';
-    del.addEventListener('click',async()=>{
-      if(!confirm(`Удалить приз «${prize.name}»?`))return;
-      try{await api(`/api/admin/prizes/${prize.id}`,{method:'DELETE'});await refresh();notify('Приз удалён');}catch(e){notify(e.message);}
-    });
-    row.append(save,del);list.append(row);
-  });
-}
-function renderHistory(spins){
-  const list=document.querySelector('#history-list');list.replaceChildren();
-  if(!spins.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Пока нет вращений';list.append(empty);return;}
-  spins.forEach((spin,i)=>{
-    const row=document.createElement('div');row.className='history-row';
-    const no=document.createElement('span');no.className='history-number';no.textContent=String(i+1).padStart(2,'0');
-    const result=document.createElement('span');result.textContent=spin.prize_name;
-    const date=document.createElement('time');date.className='history-time';date.dateTime=spin.created_at;date.textContent=new Date(spin.created_at).toLocaleString('ru-RU');
-    row.append(no,result,date);list.append(row);
-  });
+const $=id=>document.getElementById(id)
+let rev,saved=[],draft=[],spins=[],seq=0,dirty=false
+const clean=s=>s.trim().replace(/\s+/g,' ')
+const payload=rows=>rows.map(({name,enabled})=>({name:clean(name),enabled}))
+const form=$('settings-form')
+function historyList(items){
+ spins=items
+ $('history-list').replaceChildren(...items.map(x=>{
+ const p=document.createElement('p')
+ p.textContent=new Date(x.at).toLocaleString('ru')+' · № '+x.num+' · '+x.name
+ return p
+ }))
 }
 async function refresh(){
-  const data=await api('/api/admin/data');
-  fillSettings(data.settings);renderPrizes(data.prizes);renderHistory(data.spins);
+ const d=await api('/api/admin/data')
+ rev=d.rev
+ saved=d.rows.map(p=>({...p,id:++seq}))
+ draft=structuredClone(saved)
+ for(const [k,v] of Object.entries({...d.settings,...d.options})){
+ const el=form.elements[k]
+ if(el)el[typeof v==='boolean'?'checked':'value']=v
+ }
+ historyList(d.spins)
+ render()
+}
+function status(){
+ const keys=draft.map(p=>clean(p.name).toLowerCase())
+ const duplicates=new Set(keys.filter((n,i)=>n&&keys.indexOf(n)!==i))
+ dirty=JSON.stringify(draft)!==JSON.stringify(saved)
+ $('draw').disabled=dirty||!saved.some(p=>p.enabled)
+ $('count').textContent=draft.length+' / 500 · В игре '+draft.filter(p=>p.enabled).length
+ $('status').textContent=(dirty?'Есть несохранённые изменения. ':'Список сохранён. ')+(duplicates.size?'Повторяющиеся ФИО выделены. Проверьте однофамильцев.':'')
+ const query=$('search').value.toLowerCase()
+ const previous=new Map(saved.map(p=>[p.id,p]))
+ Array.from($('people').children).forEach((row,i)=>{
+ const p=draft[i],old=previous.get(p.id)
+ row.style.display=keys[i].includes(query)?'':'none'
+ row.classList.toggle('dup',duplicates.has(keys[i]))
+ row.classList.toggle('changed',!old||old.name!==p.name||old.enabled!==p.enabled)
+ })
+}
+function render(){
+ $('people').replaceChildren(...draft.map((p,i)=>{
+ const row=document.createElement('div')
+ row.className='person'
+ row.innerHTML='<span></span><input type="text" maxlength="160" placeholder="ФИО"><label><input type="checkbox">В игре</label><button>Сохранить</button><button aria-label="Удалить">×</button>'
+ row.firstChild.textContent=i+1
+ const [name,on]=row.querySelectorAll('input'),[one,del]=row.querySelectorAll('button')
+ name.value=p.name;on.checked=p.enabled
+ name.oninput=()=>{p.name=name.value;status()}
+ on.onchange=()=>{p.enabled=on.checked;status()}
+ one.onclick=()=>commit(p)
+ del.onclick=()=>{draft.splice(i,1);render();notify('Для удаления нажмите «Сохранить всех»')}
+ return row
+ }))
+ status()
+}
+function add(names){
+ if(names.length+draft.length>500||names.some(n=>n.length>160)){
+ $('status').textContent='Лимит 500 участников, до 160 символов в строке. Исправьте список.'
+ return
+ }
+ $('bulk').value='';$('search').value=''
+ draft.push(...names.map(name=>({id:++seq,name,enabled:true})))
+ render()
+}
+function splitText(){
+ add($('bulk').value.split(/[\r\n;]+/).map(clean).filter(Boolean))
+}
+$('bulk').oninput=e=>{if(e.inputType==='insertFromPaste')splitText()}
+$('bulk').onpaste=e=>{
+ const text=e.clipboardData?.getData('text')
+ if(!text)return
+ e.preventDefault()
+ $('bulk').setRangeText(text,$('bulk').selectionStart,$('bulk').selectionEnd,'end')
+ splitText()
+}
+$('split').onclick=splitText
+$('add').onclick=()=>{if(draft.length<500){add(['']);$('people').lastChild.querySelector('input').focus()}else notify('Лимит 500 участников')}
+$('search').oninput=status
+$('clear').onclick=()=>{if(confirm('Убрать всех из списка? Для записи нажмите «Сохранить всех».')){draft=[];render()}}
+window.onbeforeunload=e=>{if(dirty||$('bulk').value){e.preventDefault();e.returnValue=''}}
+async function commit(p){
+ let next=draft
+ if(p){
+ next=saved.map(x=>x.id===p.id?p:x)
+ if(!saved.some(x=>x.id===p.id)){
+ const ids=new Set([...saved.map(x=>x.id),p.id])
+ const ordered=draft.filter(x=>ids.has(x.id))
+ next=ordered.map(x=>saved.find(y=>y.id===x.id)||p)
+ for(const [i,x] of saved.entries())if(!draft.some(y=>y.id===x.id))next.splice(i,0,x)
+ }
+ }
+ const rows=payload(next)
+ if(rows.some(x=>!x.name))return notify('Заполните пустые ФИО')
+ if(new Set(rows.map(x=>x.name.toLowerCase())).size<rows.length&&!confirm('Есть одинаковые ФИО. Сохранить как разных участников?'))return
+ $('admin-view').inert=true
+ try{
+ const d=await api('/api/admin/list',{method:'PUT',body:JSON.stringify({rev,rows})})
+ rev=d.rev;saved=d.rows.map((x,i)=>({...x,id:next[i].id}))
+ if(p)p.name=clean(p.name);else draft=structuredClone(saved)
+ render();notify(p?'Участник сохранён':'Все участники сохранены')
+ }catch(e){notify(e.message)}finally{$('admin-view').inert=false}
+}
+$('save').onclick=()=>commit()
+$('draw').onclick=async()=>{
+ $('draw').disabled=true
+ try{
+ const d=await api('/api/spin',{method:'POST',body:JSON.stringify({rev})})
+ $('outcome').textContent='Колесо вращается…'
+ setTimeout(async()=>{
+ $('outcome').textContent='Победитель № '+d.winner.num+' · '+d.winner.name
+ if(!dirty)await reloadRows();else status()
+ },d.end-d.winner.at+100)
+ }catch(e){notify(e.message);status()}
+}
+async function reloadRows(){
+ const d=await api('/api/admin/data')
+ if(dirty)return
+ rev=d.rev;saved=d.rows.map(p=>({...p,id:++seq}));draft=structuredClone(saved)
+ historyList(d.spins);render()
+}
+$('csv').onclick=()=>{
+ const lines=spins.map(x=>[new Date(x.at).toISOString(),x.num,'"'+x.name.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'].join(';'))
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\uFEFFДата UTC;Номер;ФИО\r\n'+lines.join('\r\n')],{type:'text/csv'}))
+ a.download='winners.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 document.querySelector('#login-form').addEventListener('submit',async event=>{
   event.preventDefault();const error=document.querySelector('#login-error');error.textContent='';
-  try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:document.querySelector('#password').value})});await refresh();showAdmin();}
+  try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:document.querySelector('#password').value})});await refresh();showAdmin();$('password').value='';}
   catch(e){error.textContent=e.message;}
 });
 document.querySelector('#settings-form').addEventListener('submit',async event=>{
@@ -72,14 +151,14 @@ document.querySelector('#settings-form').addEventListener('submit',async event=>
   try{await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(values)});document.querySelector('#settings-note').textContent='Сохранено. Публичная страница уже обновлена.';notify('Настройки сохранены');}
   catch(e){notify(e.message);}
 });
-document.querySelector('#add-prize-form').addEventListener('submit',async event=>{
-  event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));values.weight=Number(values.weight);
-  try{await api('/api/admin/prizes',{method:'POST',body:JSON.stringify(values)});form.reset();form.elements.weight.value=1;form.elements.color.value='#0142e8';await refresh();notify('Приз добавлен');}
-  catch(e){notify(e.message);}
-});
 document.querySelector('#clear-history').addEventListener('click',async()=>{
   if(!confirm('Очистить всю историю вращений?'))return;
-  try{await api('/api/admin/spins',{method:'DELETE'});await refresh();notify('История очищена');}catch(e){notify(e.message);}
+  try{await api('/api/admin/spins',{method:'DELETE'}); historyList([]);notify('История очищена');}catch(e){notify(e.message);}
 });
-logoutButton.addEventListener('click',async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'});showLogin();});
-(async()=>{try{await refresh();showAdmin();}catch{showLogin();}})();
+logoutButton.addEventListener('click',async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'});dirty=false;location.reload();});
+(async()=>{try{await refresh();showAdmin();$('password').value='';}catch{showLogin();}})();
+function nav(){
+ const section=['history','prizes','settings'].find(k=>$(k).getBoundingClientRect().top<160)||'settings'
+ document.querySelectorAll('.nav-item').forEach(a=>a.classList.toggle('active',a.hash==='#'+section))
+}
+window.addEventListener('scroll',nav)

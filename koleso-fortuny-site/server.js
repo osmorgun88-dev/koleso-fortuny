@@ -18,49 +18,29 @@ db.exec(`
     subtitle TEXT NOT NULL,
     button_label TEXT NOT NULL
   );
-  CREATE TABLE IF NOT EXISTS prizes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    color TEXT NOT NULL,
-    weight INTEGER NOT NULL DEFAULT 1 CHECK(weight BETWEEN 0 AND 100000),
-    enabled INTEGER NOT NULL DEFAULT 1,
-    sort_order INTEGER NOT NULL DEFAULT 0
-  );
-  CREATE TABLE IF NOT EXISTS spins (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    prize_id INTEGER,
-    prize_name TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-  );
-  CREATE INDEX IF NOT EXISTS spins_created_idx ON spins(created_at DESC);
 `);
 if (!db.prepare('SELECT id FROM settings WHERE id=1').get()) {
   db.prepare('INSERT INTO settings(id,title,subtitle,button_label) VALUES(1,?,?,?)')
     .run('Колесо Фортуны', 'Испытай удачу. Один поворот — один шанс!', 'Крутить колесо');
 }
-if (!db.prepare('SELECT id FROM prizes LIMIT 1').get()) {
-  const seed = [
-    ['Скидка 10%', '#0142E8', 30],
-    ['Подарок', '#00C06D', 20],
-    ['Ещё попытка', '#FF5100', 20],
-    ['Главный приз', '#0142E8', 10],
-    ['Сюрприз', '#00C06D', 20],
-    ['Спасибо за участие', '#0D0D0D', 20]
-  ];
-  const insert = db.prepare('INSERT INTO prizes(name,color,weight,enabled,sort_order) VALUES(?,?,?,?,?)');
-  seed.forEach(([name, color, weight], i) => insert.run(name, color, weight, 1, i));
+const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD
+if(!ADMIN_PASSWORD) throw Error('Задайте ADMIN_PASSWORD')
+db.exec(`CREATE TABLE IF NOT EXISTS roster(id INTEGER PRIMARY KEY,rev INTEGER,body TEXT,options TEXT);
+INSERT OR IGNORE INTO roster VALUES(1,0,'[]','{"exclude":false,"duration":5,"confetti":true,"sound":false,"counter":true}');
+CREATE TABLE IF NOT EXISTS winners(id INTEGER PRIMARY KEY,name TEXT,num INTEGER,at INTEGER);`)
+const read=()=>db.prepare('SELECT * FROM roster WHERE id=1').get()
+function save(state,rows,options){
+ const result=db.prepare('UPDATE roster SET body=?,options=?,rev=rev+1 WHERE id=1 AND rev=?').run(JSON.stringify(rows),JSON.stringify(options),state.rev)
+ if(!result.changes)throw Error('Список изменился. Обновите страницу')
 }
-
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'change-me-local';
-// The beginner build is deliberately local-only: no password is needed on the
-// same computer, and the server cannot be reached by other devices on the LAN.
-const LOCAL_ONLY = process.env.LOCAL_ONLY !== '0';
-if (!LOCAL_ONLY && !process.env.ADMIN_PASSWORD) {
-  console.error('Set ADMIN_PASSWORD before allowing network access.');
-  process.exit(1);
-}
+let event=null
 const sessions = new Map();
-const spinsByIp = new Map();
+const failures = new Map();
+setInterval(()=>{
+ for(const [key,until] of sessions) if(until<Date.now()) sessions.delete(key)
+ for(const [key,entry] of failures) if(entry.until<Date.now()) failures.delete(key)
+},60000).unref();
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 function json(res, status, body, headers = {}) {
@@ -73,7 +53,6 @@ function getCookie(req, key) {
   return match ? decodeURIComponent(match[1]) : '';
 }
 function isAdmin(req) {
-  if (LOCAL_ONLY) return true;
   const sid = getCookie(req, 'wheel_admin');
   const expires = sessions.get(sid);
   if (!expires || expires < Date.now()) {
@@ -90,9 +69,10 @@ function requireAdmin(req, res) {
 }
 async function readBody(req) {
   let raw = '';
+  req.setEncoding("utf8")
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 100_000) throw new Error('Слишком большой запрос');
+    if (raw.length > 600_000) throw new Error('Слишком большой запрос');
   }
   return raw ? JSON.parse(raw) : {};
 }
@@ -101,43 +81,64 @@ function safeEqual(a, b) {
   const bb = createHash('sha256').update(String(b)).digest();
   return timingSafeEqual(aa, bb);
 }
-function allPrizes(enabledOnly = false) {
-  return db.prepare(`SELECT id,name,color,weight,enabled,sort_order FROM prizes ${enabledOnly ? 'WHERE enabled=1' : ''} ORDER BY sort_order,id`).all()
-    .map(p => ({ ...p, enabled: Boolean(p.enabled) }));
-}
 async function handle(req, res) {
-  const url = new URL(req.url, 'http://localhost');
+  const url = new URL('http://localhost'+req.url);
   const route = url.pathname;
   try {
-    if (req.method === 'GET' && route === '/api/config') {
-      const settings = db.prepare('SELECT title,subtitle,button_label FROM settings WHERE id=1').get();
-      return json(res, 200, { settings, prizes: allPrizes(true).filter(p => p.weight > 0) });
-    }
-    if (req.method === 'POST' && route === '/api/spin') {
-      const ip = req.socket.remoteAddress || 'unknown';
-      const now = Date.now();
-      if (now - (spinsByIp.get(ip) || 0) < 1500) return json(res, 429, { error: 'Подожди немного перед следующим вращением' });
-      spinsByIp.set(ip, now);
-      const prizes = allPrizes(true).filter(p => p.weight > 0);
-      const total = prizes.reduce((sum, p) => sum + p.weight, 0);
-      if (!total) return json(res, 400, { error: 'Сейчас нет доступных призов' });
-      let draw = randomInt(total);
-      let winnerIndex = 0;
-      for (let i=0; i<prizes.length; i++) {
-        draw -= prizes[i].weight;
-        if (draw < 0) { winnerIndex = i; break; }
+    if(req.method!=='GET' && !req.headers['content-type']?.startsWith('application/json'))return json(res,415,{error:'Нужен JSON'})
+    if(route==='/api/config' || route==='/api/admin/data' || route==='/api/spin' || route==='/api/admin/list'){
+      const admin=isAdmin(req)
+      if(!admin && route!=='/api/config')return json(res,401,{error:'Войдите в админ-панель'})
+      const b=req.method==='GET'?{}:await readBody(req)
+      const state=read(),rows=JSON.parse(state.body),options=JSON.parse(state.options)
+      const active=rows.map((p,i)=>({...p,num:i+1})).filter(p=>p.enabled)
+      const settings=db.prepare('SELECT * FROM settings WHERE id=1').get()
+      if(route==='/api/config'){
+        return json(res,200,{admin,settings,options,rev:state.rev,count:active.length,
+          active:admin?active:[],event:event?.end>Date.now()?(admin?event:{...event,active:event.active.map(({num})=>({num,name:'№ '+num}))}):null,now:Date.now()})
       }
-      const winner = prizes[winnerIndex];
-      db.prepare('INSERT INTO spins(prize_id,prize_name) VALUES(?,?)').run(winner.id, winner.name);
-      return json(res, 200, { prize: winner, index: winnerIndex, count: prizes.length });
+      if(route==='/api/admin/data')return json(res,200,{settings,options,rows,rev:state.rev,spins:db.prepare('SELECT * FROM winners ORDER BY id DESC').all()})
+      if(b.rev!==state.rev)throw Error('Список изменился на другом экране. Скопируйте правки и обновите страницу.')
+      if(event?.end>Date.now())throw Error('Дождитесь конца вращения')
+      if(route==='/api/admin/list' && req.method==='PUT'){
+        if(!Array.isArray(b.rows)||b.rows.length>500)throw Error('Можно добавить до 500 участников')
+        const clean=b.rows.map(p=>{
+          const name=String(p.name??'').trim().replace(/\s+/g,' ')
+          if(!name||name.length>160)throw Error('ФИО должно содержать от 1 до 160 символов')
+          return {name,enabled:p.enabled===true}
+        })
+        save(state,clean,options)
+        event=null
+        return json(res,200,{rows:clean,rev:state.rev+1})
+      }
+      if(route==='/api/spin' && req.method==='POST'){
+        if(!active.length)throw Error('Нет активных участников')
+        const index=randomInt(active.length),winner=active[index],at=Date.now()
+        if(options.exclude)rows[winner.num-1].enabled=false
+        db.exec('BEGIN IMMEDIATE')
+        try{
+          save(state,rows,options)
+          db.prepare('INSERT INTO winners(name,num,at) VALUES(?,?,?)').run(winner.name,winner.num,at)
+          db.exec('COMMIT')
+        }catch(e){db.exec('ROLLBACK');throw e}
+        event={at,end:at+options.duration*1000,index,active,options}
+        return json(res,200,{winner:{...winner,at},rev:state.rev+1,end:event.end})
+      }
+      throw Error('Неверный метод')
     }
     if (req.method === 'POST' && route === '/api/admin/login') {
-      if (LOCAL_ONLY) return json(res, 200, { ok: true });
       const body = await readBody(req);
-      if (!safeEqual(body.password || '', ADMIN_PASSWORD)) return json(res, 401, { error: 'Пароль не подошёл' });
+      const ip=req.headers['x-real-ip']||req.socket.remoteAddress
+      const entry=failures.get(ip)
+      if(entry?.until>Date.now()&&entry.count>=10)return json(res,429,{error:'Повторите через минуту'})
+      if (!safeEqual(body.password || '', ADMIN_PASSWORD)){
+        failures.set(ip,{until:Date.now()+60000,count:entry?.until>Date.now()?entry.count+1:1})
+        return json(res,401,{error:'Пароль не подошёл'})
+      }
+      failures.delete(ip)
       const sid = randomBytes(32).toString('base64url');
       sessions.set(sid, Date.now() + 12 * 60 * 60 * 1000);
-      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+      const secure = !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host) ? '; Secure' : '';
       return json(res, 200, { ok: true }, { 'set-cookie': `wheel_admin=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}` });
     }
     if (req.method === 'POST' && route === '/api/admin/logout') {
@@ -147,48 +148,18 @@ async function handle(req, res) {
     }
     if (route.startsWith('/api/admin/')) {
       if (!requireAdmin(req, res)) return;
-      if (req.method === 'GET' && route === '/api/admin/data') {
-        const settings = db.prepare('SELECT title,subtitle,button_label FROM settings WHERE id=1').get();
-        const spins = db.prepare('SELECT id,prize_name,created_at FROM spins ORDER BY id DESC LIMIT 100').all();
-        return json(res, 200, { settings, prizes: allPrizes(), spins });
-      }
       if (req.method === 'PUT' && route === '/api/admin/settings') {
         const b = await readBody(req);
         const clean = [b.title, b.subtitle, b.button_label].map(x => String(x ?? '').trim());
         if (clean.some(x => !x) || clean.some(x => x.length > 180)) return json(res, 400, { error: 'Заполни все поля (до 180 символов)' });
+        const duration=Number(b.duration)
+        if(!Number.isInteger(duration)||duration<3||duration>15)throw Error('Выберите от 3 до 15 секунд')
+        db.prepare('UPDATE roster SET options=? WHERE id=1').run(JSON.stringify({duration,exclude:!!b.exclude,confetti:!!b.confetti,sound:!!b.sound,counter:!!b.counter}))
         db.prepare('UPDATE settings SET title=?,subtitle=?,button_label=? WHERE id=1').run(...clean);
         return json(res, 200, { ok: true });
       }
-      if (req.method === 'POST' && route === '/api/admin/prizes') {
-        const b = await readBody(req);
-        const name = String(b.name || '').trim();
-        const color = String(b.color || '').toUpperCase();
-        const weight = Number(b.weight);
-        if (!name || name.length > 80 || !/^#[0-9A-F]{6}$/.test(color) || !Number.isInteger(weight) || weight < 0 || weight > 100000) return json(res, 400, { error: 'Проверь название, цвет и вес приза' });
-        const max = db.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM prizes').get().next;
-        const result = db.prepare('INSERT INTO prizes(name,color,weight,enabled,sort_order) VALUES(?,?,?,?,?)').run(name,color,weight,b.enabled === false ? 0 : 1,max);
-        return json(res, 201, { id: Number(result.lastInsertRowid) });
-      }
-      const prizeMatch = route.match(/^\/api\/admin\/prizes\/(\d+)$/);
-      if (prizeMatch) {
-        const id = Number(prizeMatch[1]);
-        if (req.method === 'PUT') {
-          const b = await readBody(req);
-          const name = String(b.name || '').trim();
-          const color = String(b.color || '').toUpperCase();
-          const weight = Number(b.weight);
-          if (!name || name.length > 80 || !/^#[0-9A-F]{6}$/.test(color) || !Number.isInteger(weight) || weight < 0 || weight > 100000) return json(res, 400, { error: 'Проверь название, цвет и вес приза' });
-          const r = db.prepare('UPDATE prizes SET name=?,color=?,weight=?,enabled=?,sort_order=? WHERE id=?')
-            .run(name,color,weight,b.enabled ? 1 : 0,Number(b.sort_order)||0,id);
-          return r.changes ? json(res, 200, { ok: true }) : json(res, 404, { error: 'Приз не найден' });
-        }
-        if (req.method === 'DELETE') {
-          db.prepare('DELETE FROM prizes WHERE id=?').run(id);
-          return json(res, 200, { ok: true });
-        }
-      }
       if (req.method === 'DELETE' && route === '/api/admin/spins') {
-        db.prepare('DELETE FROM spins').run();
+        db.prepare('DELETE FROM winners').run();
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Не найдено' });
@@ -205,9 +176,8 @@ async function handle(req, res) {
     }
   } catch (error) {
     console.error(error);
-    return json(res, 400, { error: error.message || 'Ошибка запроса' });
+    return json(res, 400, { error: error.code || error instanceof SyntaxError ? 'Ошибка запроса' : error.message });
   }
 }
 const port = Number(process.env.PORT || 3000);
-const host = LOCAL_ONLY ? '127.0.0.1' : '0.0.0.0';
-http.createServer(handle).listen(port, host, () => console.log(`Колесо Фортуны работает: http://localhost:${port}${LOCAL_ONLY ? ' (только на этом компьютере)' : ''}`));
+http.createServer(handle).listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port))

@@ -2,7 +2,7 @@ const wheel = document.querySelector('#wheel');
 const spinButton = document.querySelector('#spin');
 const toast = document.querySelector('#toast');
 const dialog = document.querySelector('#result');
-let prizes = [];
+
 let rotation = 0;
 let busy = false;
 let toastTimer;
@@ -20,7 +20,7 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
 }
 function paintWheel(items) {
-  prizes = items;
+
   if (!items.length) {
     wheel.replaceChildren();
     spinButton.disabled = true;
@@ -42,7 +42,7 @@ function paintWheel(items) {
     const end = start + slice;
     ctx.beginPath(); ctx.moveTo(center,center); ctx.arc(center,center,radius,start,end); ctx.closePath();
     ctx.fillStyle = prize.color; ctx.fill();
-    ctx.strokeStyle = '#0d0d0d'; ctx.lineWidth=4; ctx.stroke();
+    ctx.strokeStyle = '#0d0d0d'; ctx.lineWidth=items.length>20?1:3; ctx.stroke();
     const angle = start + slice/2;
     ctx.save();
     const leftSide = Math.cos(angle) < 0;
@@ -75,13 +75,13 @@ function paintWheel(items) {
       }
     }
     ctx.font=`700 ${sizePx}px Overused, Arial`;
-    const anchor=leftSide ? -radius*.28 : radius*.28;
+    const anchor=leftSide ? -radius*.41 : radius*.41;
     const lineHeight=sizePx*1.08;
     lines.slice(0,2).forEach((line,index)=>ctx.fillText(line,anchor,(index-(Math.min(lines.length,2)-1)/2)*lineHeight,maxWidth));
     ctx.restore();
   });
   wheel.replaceChildren(canvas);
-  wheel.setAttribute('aria-label', 'Колесо с призами: ' + items.map(x=>x.name).join(', '));
+  wheel.setAttribute('aria-label', 'Колесо участников: ' + items.map(x=>x.name).join(', '));
 }
 function renderTitle(text) {
   const el=document.querySelector('#title');
@@ -94,33 +94,85 @@ function renderTitle(text) {
     node.textContent=piece; el.append(node);
   });
 }
-async function load() {
-  try {
-    const data=await request('/api/config');
-    renderTitle(data.settings.title);
-    document.querySelector('#subtitle').textContent=data.settings.subtitle;
-    document.querySelector('#button-label').textContent=data.settings.button_label;
-    paintWheel(data.prizes);
-  } catch(error) { showToast(error.message); }
+const $=id=>document.getElementById(id)
+const hub=document.querySelector('.wheel-center'),original=hub.innerHTML
+let last=0,key='',rev,options,admin,ctx
+function draw(list,visible){
+ const large=list.length>60
+ const colors=['#0142e8','#00be78','#ff5100','#0142e8','#00be78','#0d0d0d']
+ const items=large||!visible||!list.length?Array.from({length:6},()=>({name:''})):list
+ paintWheel(items.map((p,i)=>{
+ const [first,...other]=p.name.split(' ')
+ return {color:colors[i%6],name:!visible||large?'':!admin||items.length>20?'№ '+p.num:first+' '+other.map(w=>w[0]+'.').join(' ')}
+ }))
 }
-spinButton.addEventListener('click', async () => {
-  if(busy || !prizes.length) return;
-  busy=true; spinButton.disabled=true;
-  try {
-    const result=await request('/api/spin',{method:'POST',body:'{}'});
-    const slice=360/result.count;
-    const center=-90+result.index*slice+slice/2;
-    const current=((rotation%360)+360)%360;
-    const target=(((-center)-current)%360+360)%360;
-    rotation += 360*6 + target;
-    wheel.style.transform=`rotate(${rotation}deg)`;
-    setTimeout(()=>{
-      document.querySelector('#result-title').textContent=result.prize.name;
-      dialog.showModal();
-      busy=false;spinButton.disabled=false;
-    },5100);
-  } catch(error){showToast(error.message);busy=false;spinButton.disabled=false;}
-});
-document.querySelector('.close-dialog').addEventListener('click',()=>dialog.close());
-document.querySelector('#again').addEventListener('click',()=>dialog.close());
-load();
+function celebrate(){
+ if(options.sound&&ctx){
+ const o=ctx.createOscillator(),g=ctx.createGain()
+ o.connect(g);g.connect(ctx.destination);g.gain.value=.08
+ o.frequency.exponentialRampToValueAtTime(1100,ctx.currentTime+.22);o.start();o.stop(ctx.currentTime+.24)
+ }
+ if(options.confetti&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+ for(let i=0;i<70;i++){
+ const piece=document.createElement('i')
+ piece.style.cssText='position:absolute;top:0;width:7px;height:12px;pointer-events:none;left:'+Math.random()*100+'%;background:'+['#0142e8','#00be78','#ff5100'][i%3]
+ dialog.append(piece)
+ piece.animate([{transform:'translateY(-20px)'},{transform:'translateY(65vh) rotate(540deg)'}],{duration:1200+Math.random()*1400,fill:'forwards'}).finished.then(()=>piece.remove())
+ }
+}
+function animate(e,now){
+ last=e.at;busy=true;dialog.close();spinButton.disabled=true;options=e.options
+ const large=e.active.length>60,n=large?6:e.active.length
+ draw(e.active,true)
+ const duration=Math.max(50,e.end-now)
+ let timer
+ if(large){
+ hub.classList.add('live')
+ timer=setInterval(()=>hub.textContent=e.active[Math.floor(Math.random()*e.active.length)].name,90)
+ }
+ const stop=360-(e.index%n+.5)*360/n
+ rotation+=2160+(stop-rotation%360+360)%360
+ wheel.style.transitionDuration=duration+'ms'
+ wheel.style.transform='rotate('+rotation+'deg)'
+ setTimeout(()=>{
+ clearInterval(timer)
+ hub.classList.remove('live');hub.innerHTML=original
+ const winner=e.active[e.index]
+ $('result-title').textContent=winner.name
+ $('result-text').textContent='Участник № '+winner.num+' · Поздравляем!'
+ dialog.dataset.private=String(admin);dialog.showModal();busy=false;key='';celebrate()
+ },duration+30)
+}
+async function load(){
+ if(busy)return
+ try{
+ const d=await request('/api/config')
+ if(busy)return
+ admin=d.admin;rev=d.rev;options=d.options
+ if(!admin&&dialog.open&&dialog.dataset.private==='true')dialog.close()
+ if(d.event&&d.event.at!==last&&d.event.end>d.now)return animate(d.event,d.now)
+ if(dialog.open)return
+ const next=JSON.stringify([admin,rev,options,d.settings])
+ if(next===key)return
+ key=next;renderTitle(d.settings.title)
+ $('subtitle').textContent=d.settings.subtitle
+ $('total').textContent=options.counter?'В игре · '+d.count:''
+ draw(d.active,admin)
+ spinButton.disabled=!admin||!d.count
+ $('button-label').textContent=!admin?'Ожидание ведущего':d.count?d.settings.button_label:'Нет участников'
+ document.querySelector('.plays-note').textContent=admin?'Равные шансы':'Для запуска войдите в админ-панель'
+ }catch(e){showToast(e.message)}
+}
+spinButton.onclick=async()=>{
+ if(busy||spinButton.disabled)return
+ spinButton.disabled=true
+ try{
+ if(options.sound)ctx??=new AudioContext()
+ await request('/api/spin',{method:'POST',body:JSON.stringify({rev})})
+ }catch(e){showToast(e.message);key=''}
+ load()
+}
+$('full').onclick=()=>{if(options?.sound)ctx??=new AudioContext();if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.()}
+document.querySelector('.close-dialog').onclick=$('again').onclick=()=>dialog.close()
+dialog.onclose=load
+load();setInterval(load,900)

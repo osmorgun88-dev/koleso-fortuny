@@ -3,9 +3,9 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0d0d"><title>Админ-панель · Колесо Фортуны</title><link rel="stylesheet" href="/admin.css"></head>
 <body>
 <header class="admin-top"><a class="back" href="/">← На сайт</a><div class="admin-title">КОЛЕСО ФОРТУНЫ <span>/</span> УПРАВЛЕНИЕ</div><button id="logout" class="logout hidden">Выйти ↗</button></header>
-<main id="login-view" class="login-wrap hidden"><section class="login-card"><p class="overline">ЗАКРЫТАЯ ЗОНА</p><h1>Вход<br>в админку</h1><p class="muted">Управление колесом, призами и настройками сайта.</p><form id="login-form"><label>Пароль администратора<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Войти <span>↗</span></button><p id="login-error" class="error"></p></form></section></main>
+<main id="login-view" class="login-wrap hidden"><section class="login-card"><p class="overline">ЗАКРЫТАЯ ЗОНА</p><h1>Вход<br>в админку</h1><p class="muted">Управление колесом, участниками и настройками сайта.</p><form id="login-form"><label>Пароль администратора<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Войти <span>↗</span></button><p id="login-error" class="error"></p></form></section></main>
 <main id="admin-view" class="admin-layout hidden">
-  <aside class="sidebar"><div class="side-label">РАЗДЕЛЫ</div><a href="#settings" class="nav-item active">01&nbsp; Настройки</a><a href="#prizes" class="nav-item">02&nbsp; Призы</a><a href="#history" class="nav-item">03&nbsp; История</a><div class="sidebar-foot"><span class="status-dot"></span> База данных активна</div></aside>
+  <aside class="sidebar"><div class="side-label">РАЗДЕЛЫ</div><a href="#settings" class="nav-item active">01&nbsp; Настройки</a><a href="#prizes" class="nav-item">02&nbsp; Участники</a><a href="#history" class="nav-item">03&nbsp; История</a><div class="sidebar-foot"><span class="status-dot"></span> База данных активна</div></aside>
   <section class="admin-content">
     <div class="page-heading"><div><div class="overline">ПАНЕЛЬ АДМИНИСТРАТОРА</div><h1>Управление<br><em>игрой</em></h1></div><div class="heading-index">СИСТЕМА / 01</div></div>
     <section id="settings" class="panel"><div class="panel-head"><div><div class="overline">01 / ПУБЛИЧНАЯ СТРАНИЦА</div><h2>Настройки сайта</h2></div><span class="panel-mark">↗</span></div>
@@ -13,15 +13,24 @@
         <label>Заголовок<input name="title" maxlength="180" required></label>
         <label>Подзаголовок<input name="subtitle" maxlength="180" required></label>
         <label>Текст кнопки<input name="button_label" maxlength="180" required></label>
-        <div class="form-actions"><span class="hint">Изменения сохраняются в базе данных.</span><button class="primary" type="submit">Сохранить ↗</button></div>
+        <label>Вращение, секунд<input name="duration" type="number" min="3" max="15" required></label>
+<label><input type="checkbox" name="exclude"> Исключать победителя</label>
+<label><input type="checkbox" name="confetti"> Конфетти</label>
+<label><input type="checkbox" name="sound"> Звук</label>
+<label><input type="checkbox" name="counter"> Счётчик участников</label>
+<div class="form-actions"><span class="hint">Изменения сохраняются в базе данных.</span><button class="primary" type="submit">Сохранить ↗</button></div>
       </form><p id="settings-note" class="note"></p>
     </section>
-    <section id="prizes" class="panel"><div class="panel-head"><div><div class="overline">02 / СЕКТОРЫ И ВЕРОЯТНОСТИ</div><h2>Призы</h2></div><span id="prize-count" class="count"></span></div>
-      <p class="panel-description">Вес влияет на шанс выпадения: чем выше число, тем вероятнее приз. Вес 0 отключает выпадение, а переключатель скрывает приз с колеса.</p>
-      <div id="prize-list" class="prize-list"></div>
-      <form id="add-prize-form" class="add-prize"><div class="overline">ДОБАВИТЬ СЕКТОР</div><div class="add-grid"><label>Название<input name="name" placeholder="Например, подарок" maxlength="80" required></label><label>Вес<input name="weight" type="number" min="0" max="100000" value="1" required></label><label>Цвет<input name="color" type="color" value="#0142e8"></label><button class="primary" type="submit">Добавить +</button></div></form>
-    </section>
-    <section id="history" class="panel"><div class="panel-head"><div><div class="overline">03 / СОБЫТИЯ</div><h2>История вращений</h2></div><button id="clear-history" class="quiet-button">Очистить</button></div><div id="history-list" class="history-list"></div></section>
+    <section id="prizes" class="panel"><div class="panel-head"><div><div class="overline">02 / РОЗЫГРЫШ</div><h2>Участники</h2></div><span id="count" class="count"></span></div>
+<div class="tools"><button class="primary" id="draw">Крутить колесо ↗</button><a href="/" target="_blank">Экран розыгрыша ↗</a></div>
+<p id="outcome" role="status"></p>
+<label>Вставьте список из Excel или Word. Каждое ФИО с новой строки, столбцы одной строки объединятся.
+<textarea id="bulk" rows="4" placeholder="Иванов Иван Иванович&#10;Смирнова Анна Олеговна"></textarea></label>
+<div class="tools"><button id="split" class="quiet-button">Разделить текст</button><button id="add" class="quiet-button">+ Одна строка</button><button id="clear" class="quiet-button">Удалить всех</button></div>
+<div id="bar"><input id="search" placeholder="Поиск по ФИО"><button id="save" class="primary">Сохранить всех</button></div>
+<p id="status" role="status"></p><div id="people"></div>
+</section>
+<section id="history" class="panel"><div class="panel-head"><div><div class="overline">03 / СОБЫТИЯ</div><h2>История вращений</h2></div><button id="clear-history" class="quiet-button">Очистить</button></div><button id="csv" class="quiet-button">Скачать CSV для Excel</button><div id="history-list" class="history-list"></div></section>
     <footer class="admin-footer">КОЛЕСО ФОРТУНЫ <span>СОХРАНЕНИЕ В SQLITE</span></footer>
   </section>
 </main>
