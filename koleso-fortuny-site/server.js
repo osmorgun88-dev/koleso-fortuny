@@ -34,6 +34,10 @@ function save(state,rows,options){
  if(!result.changes)throw Error('Список изменился. Обновите страницу')
 }
 let event=null
+db.exec('CREATE TABLE IF NOT EXISTS devices(token TEXT PRIMARY KEY, shape TEXT NOT NULL, expires INTEGER NOT NULL)')
+function deviceId(token){
+  return createHash('sha256').update(token).update(ADMIN_PASSWORD).digest('hex')
+}
 const sessions = new Map();
 const failures = new Map();
 setInterval(()=>{
@@ -126,8 +130,27 @@ async function handle(req, res) {
       }
       throw Error('Неверный метод')
     }
+    const local=/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)
+    const flags='; HttpOnly; SameSite=Strict; Path=/'+(local?'':'; Secure')
+    const device=deviceId(getCookie(req,'wheel_device'))
+    if(req.method==='GET' && route==='/api/device'){
+      const known=db.prepare('SELECT 1 FROM devices WHERE token=? AND expires>?').get(device,Date.now())
+      return json(res,200,{trusted:!!known})
+    }
     if (req.method === 'POST' && route === '/api/admin/login') {
+      if(!local && req.headers['x-forwarded-proto']!=='https')
+        return json(res,403,{error:'Для входа нужен HTTPS или SSH-туннель.'})
       const body = await readBody(req);
+      const cookies=[]
+      const shape=body.shape
+      if(shape!==undefined && !['circle','square','triangle'].includes(shape))
+        return json(res,400,{error:'Выберите фигуру'})
+      if(shape && !body.password){
+        // Consume the device credential before checking. Only one guess per token.
+        const row=db.prepare('DELETE FROM devices WHERE token=? RETURNING shape, expires').get(device)
+        if(!row || row.expires<=Date.now() || row.shape!==shape)
+          return json(res,401,{error:'Подтвердите устройство паролем заново.'},{'set-cookie':'wheel_device=; Max-Age=0'+flags})
+      }else{
       const ip=req.headers['x-real-ip']||req.socket.remoteAddress
       const entry=failures.get(ip)
       if(entry?.until>Date.now()&&entry.count>=10)return json(res,429,{error:'Повторите через минуту'})
@@ -136,15 +159,27 @@ async function handle(req, res) {
         return json(res,401,{error:'Пароль не подошёл'})
       }
       failures.delete(ip)
-      const sid = randomBytes(32).toString('base64url');
-      sessions.set(sid, Date.now() + 12 * 60 * 60 * 1000);
-      const secure = !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host) ? '; Secure' : '';
-      return json(res, 200, { ok: true }, { 'set-cookie': `wheel_admin=${encodeURIComponent(sid)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}` });
+      }
+      if(shape){
+        const token=randomBytes(32).toString('base64url')
+        db.prepare('DELETE FROM devices WHERE token=? OR expires<=?').run(device,Date.now())
+        db.prepare('INSERT INTO devices VALUES(?,?,?)').run(deviceId(token),shape,Date.now()+2592000000)
+        cookies.push('wheel_device='+token+'; Max-Age=2592000'+flags)
+      }
+      const sid=randomBytes(32).toString('base64url')
+      sessions.set(sid,Date.now()+43200000)
+      cookies.unshift('wheel_admin='+sid+'; Max-Age=43200'+flags)
+      return json(res,200,{ok:true},{'set-cookie':cookies})
+    }
+    if(req.method==='POST' && route==='/api/admin/forget'){
+      db.prepare('DELETE FROM devices WHERE token=?').run(device)
+      sessions.delete(getCookie(req,'wheel_admin'))
+      return json(res,200,{ok:true},{'set-cookie':['wheel_device=; Max-Age=0'+flags,'wheel_admin=; Max-Age=0'+flags]})
     }
     if (req.method === 'POST' && route === '/api/admin/logout') {
       const sid = getCookie(req, 'wheel_admin');
       sessions.delete(sid);
-      return json(res, 200, { ok: true }, { 'set-cookie': 'wheel_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+      return json(res, 200, { ok: true }, { 'set-cookie': 'wheel_admin=; Max-Age=0'+flags });
     }
     if (route.startsWith('/api/admin/')) {
       if (!requireAdmin(req, res)) return;

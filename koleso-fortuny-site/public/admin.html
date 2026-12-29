@@ -3,7 +3,17 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0d0d"><title>Админ-панель · Колесо Фортуны</title><link rel="stylesheet" href="/admin.css"></head>
 <body>
 <header class="admin-top"><a class="back" href="/">← На сайт</a><div class="admin-title">КОЛЕСО ФОРТУНЫ <span>/</span> УПРАВЛЕНИЕ</div><button id="logout" class="logout hidden">Выйти ↗</button></header>
-<main id="login-view" class="login-wrap hidden"><section class="login-card"><p class="overline">ЗАКРЫТАЯ ЗОНА</p><h1>Вход<br>в админку</h1><p class="muted">Управление колесом, участниками и настройками сайта.</p><form id="login-form"><label>Пароль администратора<input id="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Войти <span>↗</span></button><p id="login-error" class="error"></p></form></section></main>
+<main id="login-view" class="login-wrap hidden"><section class="login-card"><p class="overline">ЗАКРЫТАЯ ЗОНА</p><h1>Вход<br>в админку</h1><form id="login-form">
+<p id="prompt" class="muted"></p>
+<div id="shapes">
+<button type="button" data-shape="circle" aria-label="Круг"><i></i></button>
+<button type="button" data-shape="triangle" aria-label="Треугольник"><i></i></button>
+<button type="button" data-shape="square" aria-label="Квадрат"><i></i></button>
+</div>
+<label id="pass-label">Пароль администратора<input id="password" type="password" autocomplete="current-password" required></label>
+<button id="enter" class="primary" type="submit">Войти</button>
+<button id="switch" type="button">Войти по паролю</button>
+<p id="login-error" role="alert" class="error"></p></form></section></main>
 <main id="admin-view" class="admin-layout hidden">
   <aside class="sidebar"><div class="side-label">РАЗДЕЛЫ</div><a href="#settings" class="nav-item active">01&nbsp; Настройки</a><a href="#prizes" class="nav-item">02&nbsp; Участники</a><a href="#history" class="nav-item">03&nbsp; История</a><div class="sidebar-foot"><span class="status-dot"></span> База данных активна</div></aside>
   <section class="admin-content">
@@ -31,7 +41,7 @@
 <p id="status" role="status"></p><div id="people"></div>
 </section>
 <section id="history" class="panel"><div class="panel-head"><div><div class="overline">03 / СОБЫТИЯ</div><h2>История вращений</h2></div><button id="clear-history" class="quiet-button">Очистить</button></div><button id="csv" class="quiet-button">Скачать CSV для Excel</button><div id="history-list" class="history-list"></div></section>
-    <footer class="admin-footer">КОЛЕСО ФОРТУНЫ <span>СОХРАНЕНИЕ В SQLITE</span></footer>
+    <button class="quiet-button" id="forget">Выйти и забыть устройство</button><footer class="admin-footer">КОЛЕСО ФОРТУНЫ <span>СОХРАНЕНИЕ В SQLITE</span></footer>
   </section>
 </main>
 <div id="toast" class="toast" role="status"></div><script src="/admin.js"></script>

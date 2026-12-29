@@ -36,3 +36,13 @@ input{background:#0d0f14;border:1px solid #ffffff22;color:white;padding:12px 13p
 #people{max-height:65vh;overflow:auto}#history-list p{overflow-wrap:anywhere}
 @media(max-width:760px){.person input[type=text]{min-width:75%}.person,#bar{gap:6px}.person button{font-size:13px;padding:8px}.panel-head{flex-wrap:wrap}}
 .panel{scroll-margin-top:85px}
+#shapes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#shapes button{display:grid;place-items:center;aspect-ratio:1.14;background:#0c0e14;border:1px solid #373c49;cursor:pointer}
+#shapes button:hover,#shapes button[aria-pressed=true],#shapes button:focus-visible{outline:2px solid #5883ff;background:#162446}
+#shapes i{width:46%;aspect-ratio:1;background:#245aff;border-radius:50%}
+#shapes button:nth-child(2) i{background:#ff5600;clip-path:polygon(50% 0,100% 94%,0 94%);border-radius:0}
+#shapes button:last-child i{background:#00c181;border-radius:2px}
+#switch{color:#bccbff;background:none;border:none;padding:6px;cursor:pointer}
+#prompt{font-size:15px;line-height:1.45;margin:8px 0}
+#login-error:empty{display:none}
+.admin-top #logout:not(.hidden){display:block}@media(max-width:600px){.admin-top .admin-title{display:none}}

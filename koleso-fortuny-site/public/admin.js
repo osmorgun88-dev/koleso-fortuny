@@ -141,11 +141,53 @@ $('csv').onclick=()=>{
  a.href=URL.createObjectURL(new Blob(['\uFEFFДата UTC;Номер;ФИО\r\n'+lines.join('\r\n')],{type:'text/csv'}))
  a.download='winners.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-document.querySelector('#login-form').addEventListener('submit',async event=>{
-  event.preventDefault();const error=document.querySelector('#login-error');error.textContent='';
-  try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:document.querySelector('#password').value})});await refresh();showAdmin();$('password').value='';}
-  catch(e){error.textContent=e.message;}
-});
+let mode,choice,known=false
+function loginMode(next){
+  mode=next
+  choice=null
+  $('password').value=''
+  $('password').disabled=mode==='quick'
+  $('pass-label').classList.toggle('hidden',mode==='quick')
+  $('enter').classList.toggle('hidden',mode==='quick')
+  $('shapes').classList.toggle('hidden',mode==='password')
+  $('prompt').textContent={
+    quick:'Нажмите свою фигуру для входа.',
+    setup:'Выберите фигуру и один раз введите пароль. На этом устройстве можно будет входить по фигуре в течение 30 дней.',
+    password:'Вход по паролю без настройки фигуры.'
+  }[mode]
+  $('enter').textContent=mode==='setup'?'Запомнить фигуру и войти ↗':'Войти ↗'
+  $('switch').textContent=mode==='password'?'Настроить фигуру':'Войти по паролю'
+  document.querySelectorAll('[data-shape]').forEach(el=>el.setAttribute('aria-pressed','false'))
+}
+$('switch').onclick=()=>{loginMode(mode==='password'?'setup':'password');$('login-error').textContent=''}
+document.querySelectorAll('[data-shape]').forEach(el=>el.onclick=()=>{
+  choice=el.dataset.shape
+  document.querySelectorAll('[data-shape]').forEach(x=>x.setAttribute('aria-pressed',String(x===el)))
+  if(mode==='quick')$('login-form').requestSubmit()
+  else $('password').focus()
+})
+$('login-form').onsubmit=async e=>{
+  e.preventDefault()
+  if(mode!=='password'&&!choice){$('login-error').textContent='Выберите одну из трёх фигур';return}
+  const body=mode==='quick'?{}:{password:$('password').value}
+  if(mode!=='password')body.shape=choice
+  $('login-form').inert=true
+  try{
+    await api('/api/admin/login',{method:'POST',body:JSON.stringify(body)})
+    await refresh()
+    $('password').value=''
+    showAdmin()
+  }catch(err){
+    if(mode==='quick')loginMode('setup')
+    $('login-error').textContent=err.message
+  }finally{$('login-form').inert=false}
+}
+$('forget').onclick=async()=>{
+  if(!confirm('Забыть фигуру на этом устройстве и выйти?'))return
+  await api('/api/admin/forget',{method:'POST',body:'{}'})
+  dirty=false
+  location.reload()
+}
 document.querySelector('#settings-form').addEventListener('submit',async event=>{
   event.preventDefault();const form=event.currentTarget;const values=Object.fromEntries(new FormData(form));
   try{await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(values)});document.querySelector('#settings-note').textContent='Сохранено. Публичная страница уже обновлена.';notify('Настройки сохранены');}
@@ -156,7 +198,15 @@ document.querySelector('#clear-history').addEventListener('click',async()=>{
   try{await api('/api/admin/spins',{method:'DELETE'}); historyList([]);notify('История очищена');}catch(e){notify(e.message);}
 });
 logoutButton.addEventListener('click',async()=>{await api('/api/admin/logout',{method:'POST',body:'{}'});dirty=false;location.reload();});
-(async()=>{try{await refresh();showAdmin();$('password').value='';}catch{showLogin();}})();
+(async()=>{try{await refresh();showAdmin();$('password').value='';}catch{
+  known=await api('/api/device').then(d=>d.trusted).catch(()=>false)
+  loginMode(known?'quick':'setup')
+  showLogin()
+  if(!window.isSecureContext){
+    $('login-form').inert=true
+    $('login-error').textContent='Для входа откройте сайт через HTTPS или защищённый SSH-туннель.'
+  }
+}})();
 function nav(){
  const section=['history','prizes','settings'].find(k=>$(k).getBoundingClientRect().top<160)||'settings'
  document.querySelectorAll('.nav-item').forEach(a=>a.classList.toggle('active',a.hash==='#'+section))
